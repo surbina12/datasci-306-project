@@ -88,4 +88,22 @@ oews_nat %>%
   select(area_title, occ_title, o_group, tot_emp, a_median) %>%
   head(10)
 
+# 5. Inspect observations with missing median hourly wages
+
+oews_msa %>%
+  filter(is.na(h_median)) %>%
+  select(area_title, occ_title, o_group, tot_emp, h_median) %>%
+  head(10)
+
+oews_nat %>%
+  filter(is.na(h_median)) %>%
+  select(area_title, occ_title, o_group, tot_emp, h_median) %>%
+  head(10)
+
 # --- END STEP 1b -------------------------------------------------------------
+# TODO: Replace with real dropdown choices from your cleaned dataset (e.g., sort(unique(qcew_clean$industry_clean)))
+filter_choices <- c("TODO: Load your data in STEP 1")
+
+
+
+

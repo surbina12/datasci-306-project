@@ -123,32 +123,34 @@ fetch_bls_timeseries <- function(series_map, start_year = 2015, end_year = 2025)
     list_rbind() |>
     arrange(metric, date)
 }
-
-message("Fetching CPI, CES, Unemployment, and JOLTS time series...")
-ts_df <- fetch_bls_timeseries(series_map, start_year = 2015, end_year = 2025)
-write_csv(ts_df, "data/bls_timeseries.csv")
-message(sprintf("Saved data/bls_timeseries.csv (%d rows)", nrow(ts_df)))
+# 
+# message("Fetching CPI, CES, Unemployment, and JOLTS time series...")
+# ts_df <- fetch_bls_timeseries(series_map, start_year = 2015, end_year = 2025)
+# write_csv(ts_df, "data/bls_timeseries.csv")
+# message(sprintf("Saved data/bls_timeseries.csv (%d rows)", nrow(ts_df)))
 
 
 # ==============================================================================
 # 2. QCEW: County-Level Employment & Weekly Wages by Industry (CSV Slice API)
 # ==============================================================================
 qcew_industries <- c(
-  # Starter sectors (uncomment or add more 2-digit NAICS codes below)
+  # Starter sectors
   "10"    = "Total_All_Industries",
   "44_45" = "Retail_Trade",
   "51"    = "Information_Tech_Media",
-  "62"    = "Healthcare_Social_Assistance"
-  # Optional additional sectors - uncomment any you want to include:
-  # , "31_33" = "Manufacturing"
-  # , "72"    = "Accommodation_Food_Services"
-  # , "52"    = "Finance_Insurance"
-  # , "54"    = "Professional_Scientific_Tech_Services"
-  # , "21"    = "Mining_Oil_Gas_Extraction"
-  # , "23"    = "Construction"
-  # , "48_49" = "Transportation_Warehousing"
-  # , "61"    = "Educational_Services_Private"
-  # , "71"    = "Arts_Entertainment_Recreation"
+  "62"    = "Healthcare_Social_Assistance",
+  # Added sectors
+  "31_33" = "Manufacturing",
+  "52"    = "Finance_Insurance"
+  # Optional additional sectors (to add one: remove the #, then add a comma
+  # after the entry above it):
+  # "72"    = "Accommodation_Food_Services"
+  # "54"    = "Professional_Scientific_Tech_Services"
+  # "21"    = "Mining_Oil_Gas_Extraction"
+  # "23"    = "Construction"
+  # "48_49" = "Transportation_Warehousing"
+  # "61"    = "Educational_Services_Private"
+  #"71"    = "Arts_Entertainment_Recreation"
 )
 
 fetch_qcew_counties <- function(year = 2024, quarter = "a", industries = qcew_industries) {

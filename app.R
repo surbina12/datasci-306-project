@@ -98,7 +98,10 @@ state_lookup <- tibble(
 #
 # 1a. Uncomment and load the CSVs you plan to use from `data/`:
 # --- YOUR CODE HERE (STEP 1a: Load CSVs from data/) --------------------------
- qcew_raw <- read_csv(
+ 
+#load the QCEW county-level dataset
+#character columns preserve FIPS codes and industry codes, including leading zeros
+qcew_raw <- read_csv(
    "data/bls_qcew_county.csv",
    col_types = cols(area_fips = col_character(), industry_code = col_character(), .default = col_guess()),
    show_col_types = FALSE
@@ -128,230 +131,135 @@ state_lookup <- tibble(
 #   - Engineer derived features for your chosen focus area (e.g., Real_Wage,
 #     quits_to_layoffs, workers_per_estab, spread_ratio, pay_skew, Metro Pay Premium)
 # --- YOUR CODE HERE (STEP 1b: Clean, Audit & Engineer Features) --------------
- # 1. Audit missing values in each dataset
+ # --- STEP 1b: Clean, Audit & Engineer Features --------------------------
  
- # OEWS Metropolitan Area
- missing_oews_msa <- colSums(is.na(oews_msa))
- print(missing_oews_msa)
- 
- # OEWS National
- missing_oews_nat <- colSums(is.na(oews_nat))
- print(missing_oews_nat)
- 
- # QCEW County
+ #define states considered coastal for the QCEW geographic comparison
+ coastal_states <- c("AL","AK","CA","CT","DE","FL","GA","HI","LA","ME","MD","MA",
+                     "MS","NH","NJ","NY","NC","OR","RI","SC","TX","VA","WA","DC")
+ # ---- Missing Value Audit ----
+ #count missing (NA) values in each column of the raw datasets
+ #missing values are retained unless a specific calculation requires that field
  missing_qcew <- colSums(is.na(qcew_raw))
- print(missing_qcew)
+ missing_oews_nat <- colSums(is.na(oews_nat))
+ missing_oews_msa <- colSums(is.na(oews_msa))
  
+ # ---- QCEW Country Data Cleaning and Feature Engineering ----
  
- # 2. Check dataset dimensions
- 
- dim(oews_msa)
- dim(oews_nat)
- dim(qcew_raw)
- 
- 
- # 3. Examine OEWS occupation group categories
- 
- oews_msa %>%
-   count(o_group, sort = TRUE)
- 
- oews_nat %>%
-   count(o_group, sort = TRUE)
- 
- 
- # 4. Inspect observations with missing median annual wages
- 
- oews_msa %>%
-   filter(is.na(a_median)) %>%
-   select(area_title, occ_title, o_group, tot_emp, a_median) %>%
-   head(10)
- 
- oews_nat %>%
-   filter(is.na(a_median)) %>%
-   select(area_title, occ_title, o_group, tot_emp, a_median) %>%
-   head(10)
- 
- # 5. Inspect observations with missing median hourly wages
- 
- oews_msa %>%
-   filter(is.na(h_median)) %>%
-   select(area_title, occ_title, o_group, tot_emp, h_median) %>%
-   head(10)
- 
- oews_nat %>%
-   filter(is.na(h_median)) %>%
-   select(area_title, occ_title, o_group, tot_emp, h_median) %>%
-   head(10)
- 
- # 6. Filter OEWS datasets to detailed occupations
- 
- oews_msa_clean <- oews_msa %>%
-   filter(o_group == "detailed")
- 
- oews_nat_clean <- oews_nat %>%
-   filter(o_group == "detailed")
- 
- 
-# Verify filtering
- 
- dim(oews_msa_clean)
- dim(oews_nat_clean)
- 
- oews_msa_clean %>% count(o_group)
- oews_nat_clean %>% count(o_group)
- 
- # 7. Inspect QCEW geographic identifiers
- 
- # Examine example FIPS codes
- head(qcew_raw$area_fips, 20)
- 
- # Check FIPS code lengths
- table(nchar(qcew_raw$area_fips))
- 
- # Examine aggregation levels
- qcew_raw %>%
-   count(agglvl_code, sort = TRUE)
- 
- # Examine the last three digits of FIPS codes
- qcew_raw %>%
-   mutate(county_code = substr(area_fips, 3, 5)) %>%
-   count(county_code, sort = TRUE)
- 
- # Examine observations with non-county FIPS endings
- 
- qcew_raw %>%
-   filter(substr(area_fips, 3, 5) %in% c("000", "999")) %>%
-   select(area_fips, industry_label, agglvl_code) %>%
-   head(20)
- 
- 
- # Examine state FIPS prefixes
- 
- qcew_raw %>%
-   mutate(state_fips = substr(area_fips, 1, 2)) %>%
-   count(state_fips, sort = TRUE)
- 
- qcew_raw %>%
-   mutate(state_fips = substr(area_fips, 1, 2)) %>%
-   distinct(state_fips) %>%
-   arrange(state_fips)
- qcew_raw %>%
-   filter(substr(area_fips, 3, 5) %in% c("000", "999")) %>%
-   select(area_fips, industry_label, agglvl_code) %>%
-   head(20)
- 
- # 8. Filter QCEW to county-level observations
- 
- qcew_clean <- qcew_raw %>%
+ #remove non-county aggregate records, terrirories, and all-industry totals,
+ #and records with non-positive employment, establishment, or wage values
+ qcew_clean <- qcew_raw |>
    filter(
-     substr(area_fips, 3, 5) != "000",
-     substr(area_fips, 3, 5) != "999",
-     as.numeric(substr(area_fips, 1, 2)) <= 56
-   )
- # Verify QCEW geographic filtering
+     !str_detect(area_fips, "(000|999)$"),
+     str_sub(area_fips, 1, 2) <= "56",
+     industry_label != "Total_All_Industries",
+     annual_avg_emplvl > 0, annual_avg_estabs > 0, annual_avg_wkly_wage > 0
+   ) |>
+   mutate(
+    #extract the two-digit state FIPS code for joining with the state lookup
+     state_fips = str_sub(area_fips, 1, 2),
+     
+     #replace underscores with spaces to make industry labels easier to read
+     industry_clean = str_replace_all(industry_label, "_", " "),
+     
+     #calculate average number of workers per establishment
+     workers_per_estab = annual_avg_emplvl / annual_avg_estabs,
+     
+     ##calculate natural log of average weekly wages
+     log_wkly_wage = log(annual_avg_wkly_wage)
+   ) |>
+   
+   #add state abbr. and census regions using the state FIPS lookup
+   left_join(state_lookup, by = "state_fips") |>
+   
+   #classify each state as coastal or inland based on state abbr
+   mutate(coastal = if_else(state_abbr %in% coastal_states, "Coastal", "Inland"))
  
- dim(qcew_raw)
- dim(qcew_clean)
+ #create subset excluding county-industry records with <50 employees
+ #this subset intended for MODEL AND DISTRIBUTION ANALYSES
+ qcew_model <- qcew_clean |> filter(annual_avg_emplvl >= 50)        # lm() + distribution plots
  
- # Check remaining county codes
- qcew_clean %>%
-   mutate(county_code = substr(area_fips, 3, 5)) %>%
-   count(county_code, sort = TRUE)
+ #create industry subset w/  information and finance records
+ #this subset is for corresponding HYPOTHESIS TEST
+ qcew_5a    <- qcew_model |>                                         # hypothesis test
+   filter(str_detect(industry_clean, regex("Information|Finance", ignore_case = TRUE)))
  
- # Confirm no excluded geographic codes remain
- qcew_clean %>%
+ # ---- OEWS national occupation data ----
+ 
+ #create lookup connecting detailed occupations to major occupation family
+ soc_lookup <- oews_nat |>
+   filter(o_group == "major") |>
+   transmute(soc_prefix = str_sub(occ_code, 1, 2), soc_family = occ_title)
+ 
+ #keep detailed occupation records with positive annual median wages
+ oews_nat_clean <- oews_nat |>
+   filter(o_group == "detailed", !is.na(a_median), a_median > 0) |>
+   mutate(
+     #extract two-digit SOC prefix to identify major occupation family
+     soc_prefix   = str_sub(occ_code, 1, 2),
+    
+    #compare 90th percentile wage to 10th percentile wage
+    #NA if percentile is missing or negative
+     spread_ratio = if_else(
+       !is.na(a_pct10) & a_pct10 > 0 &
+         !is.na(a_pct90) & a_pct90 > 0,
+       a_pct90 / a_pct10,
+       NA_real_
+     ),
+    #measure diff between mean and median annual wages
+     pay_skew     = (a_mean - a_median) / a_median
+   ) |>
+   #add broader occupation family to each detailed occupation
+   left_join(soc_lookup, by = "soc_prefix")
+ 
+ oews_nat_range <- oews_nat_clean |>
    filter(
-     substr(area_fips, 3, 5) %in% c("000", "999") |
-       as.numeric(substr(area_fips, 1, 2)) > 56
+     !is.na(a_pct10), a_pct10 > 0,
+     !is.na(a_pct90), a_pct90 > 0
    )
- qcew_clean %>%
-   filter(
-     substr(area_fips, 3, 5) %in% c("000", "999") |
-       as.numeric(substr(area_fips, 1, 2)) > 56
+ #keep detailed metro occupation records with positive median wages
+ oews_msa_clean <- oews_msa |>
+   filter(o_group == "detailed", !is.na(a_median), a_median > 0) |>
+   mutate(
+     #simplify metro area names for easier display
+     metro_short  = str_replace(area_title, "-[^,]*,", ","),
+     
+     #calculate wage spread between 90th and 10th percentiles 
+     spread_ratio = if_else(
+       !is.na(a_pct10) & a_pct10 > 0 &
+         !is.na(a_pct90) & a_pct90 > 0,
+       a_pct90 / a_pct10,
+       NA_real_
+     )
    )
- # 9. Check for zero or negative values in OEWS
+ # ---- 5. Metropolitan Pay Premium ----
  
- oews_msa_clean %>%
-   summarise(
-     zero_employment = sum(tot_emp == 0, na.rm = TRUE),
-     negative_employment = sum(tot_emp < 0, na.rm = TRUE),
-     zero_annual_wage = sum(a_median == 0, na.rm = TRUE),
-     negative_annual_wage = sum(a_median < 0, na.rm = TRUE),
-     zero_hourly_wage = sum(h_median == 0, na.rm = TRUE),
-     negative_hourly_wage = sum(h_median < 0, na.rm = TRUE)
-   )
- oews_nat_clean %>%
-   summarise(
-     zero_employment = sum(tot_emp == 0, na.rm = TRUE),
-     negative_employment = sum(tot_emp < 0, na.rm = TRUE),
-     zero_annual_wage = sum(a_median == 0, na.rm = TRUE),
-     negative_annual_wage = sum(a_median < 0, na.rm = TRUE),
-     zero_hourly_wage = sum(h_median == 0, na.rm = TRUE),
-     negative_hourly_wage = sum(h_median < 0, na.rm = TRUE)
-   )
- qcew_clean %>%
-   summarise(
-     zero_employment = sum(annual_avg_emplvl == 0, na.rm = TRUE),
-     negative_employment = sum(annual_avg_emplvl < 0, na.rm = TRUE),
-     zero_weekly_wage = sum(annual_avg_wkly_wage == 0, na.rm = TRUE),
-     negative_weekly_wage = sum(annual_avg_wkly_wage < 0, na.rm = TRUE),
-     zero_annual_pay = sum(avg_annual_pay == 0, na.rm = TRUE),
-     negative_annual_pay = sum(avg_annual_pay < 0, na.rm = TRUE)
-   )
- # Inspect OEWS metropolitan employment levels
- summary(oews_msa_clean$tot_emp)
+ #match each metro occupation to national median wage
+ #calculate percentage diff between metro and national wages
+ msa_premium <- oews_msa_clean |>
+   left_join(oews_nat_clean |> select(occ_code, a_median_nat = a_median), by = "occ_code") |>
+   mutate(metro_pay_premium = 100 * (a_median - a_median_nat) / a_median_nat)
  
- quantile(
-   oews_msa_clean$tot_emp,
-   probs = c(0, 0.01, 0.05, 0.10, 0.25, 0.50),
-   na.rm = TRUE
+ # ---- Audit table ----
+ #summarize number of records before and after each cleaning step
+ #this table can be used to document data filtering in the dashboard 
+ audit_log <- tibble(
+   Dataset      = c("QCEW county", "QCEW model subset", "OEWS national", "OEWS national (range plots)", "OEWS metro"),
+   `Raw rows`   = c(nrow(qcew_raw), nrow(qcew_clean), nrow(oews_nat), nrow(oews_nat_clean), nrow(oews_msa)),
+   `Clean rows` = c(nrow(qcew_clean), nrow(qcew_model), nrow(oews_nat_clean), nrow(oews_nat_range), nrow(oews_msa_clean)),
+   `What was removed` = c(
+     "000/999 rows, territories, Total_All_Industries, non-positive values",
+     "Counties with fewer than 50 average employees (small-area noise)",
+     "Non-detailed o_group rows, NA/non-positive a_median",
+     "Rows missing or with non-positive a_pct10 or a_pct90",
+     "Non-detailed o_group rows, NA/non-positive a_median"
+   )
  )
- 
- 
- # Inspect QCEW employment levels
- summary(qcew_clean$annual_avg_emplvl)
- 
- quantile(
-   qcew_clean$annual_avg_emplvl,
-   probs = c(0, 0.01, 0.05, 0.10, 0.25, 0.50),
-   na.rm = TRUE
- )
- oews_msa_clean %>%
-   summarise(
-     zero_employment = sum(tot_emp == 0, na.rm = TRUE),
-     negative_employment = sum(tot_emp < 0, na.rm = TRUE),
-     zero_annual_wage = sum(a_median == 0, na.rm = TRUE),
-     negative_annual_wage = sum(a_median < 0, na.rm = TRUE),
-     zero_hourly_wage = sum(h_median == 0, na.rm = TRUE),
-     negative_hourly_wage = sum(h_median < 0, na.rm = TRUE)
-   )
- 
- summary(oews_msa_clean$tot_emp)
- 
- oews_nat_clean %>%
-   summarise(
-     zero_employment = sum(tot_emp == 0, na.rm = TRUE),
-     negative_employment = sum(tot_emp < 0, na.rm = TRUE),
-     zero_annual_wage = sum(a_median == 0, na.rm = TRUE),
-     negative_annual_wage = sum(a_median < 0, na.rm = TRUE),
-     zero_hourly_wage = sum(h_median == 0, na.rm = TRUE),
-     negative_hourly_wage = sum(h_median < 0, na.rm = TRUE)
-   )
- 
- summary(oews_nat_clean$tot_emp)
- # Inspect OEWS national employment levels
- summary(oews_nat_clean$tot_emp)
- 
- quantile(
-   oews_nat_clean$tot_emp,
-   probs = c(0, 0.01, 0.05, 0.10, 0.25, 0.50),
-   na.rm = TRUE
- )
+
 # --- END STEP 1b -------------------------------------------------------------
-
+ 
 # TODO: Replace with real dropdown choices from your cleaned dataset (e.g., sort(unique(qcew_clean$industry_clean)))
-filter_choices <- c("TODO: Load your data in STEP 1")
-
+#filter_choices <- c("TODO: Load your data in STEP 1")
+ filter_choices <- sort(unique(qcew_clean$industry_clean))
 # ==============================================================================
 # TODO (STEP 2): RUN YOUR STATISTICAL HYPOTHESIS TEST (Task 5A)
 # ==============================================================================
