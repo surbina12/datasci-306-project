@@ -138,10 +138,10 @@ qcew_industries <- c(
   "10"    = "Total_All_Industries",
   "44_45" = "Retail_Trade",
   "51"    = "Information_Tech_Media",
-  "62"    = "Healthcare_Social_Assistance",
-  # Added sectors
-  "31_33" = "Manufacturing",
-  "52"    = "Finance_Insurance"
+  "62"    = "Healthcare_Social_Assistance"
+  # Added sectors (not used in final analysis - our app uses the 3 sectors above)
+  # "31_33" = "Manufacturing",
+  # "52"    = "Finance_Insurance"
   # Optional additional sectors (to add one: remove the #, then add a comma
   # after the entry above it):
   # "72"    = "Accommodation_Food_Services"

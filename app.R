@@ -382,7 +382,7 @@ ui <- dashboardPage(
       div(
         class = "sidebar-filter-card",
         div(class = "sidebar-card-title", icon("sliders-h"), " Chart Filters"),
-        selectInput("selected_industry", "Category / Sector Filter", choices = filter_choices),
+        selectInput("selected_industry", "Category / Sector Filter", choices = filter_choices, selected = "Information Tech Media"),
         sliderInput("min_emp", "Minimum County Employment", min = 0, max = 5000, value = 50, step = 50, ticks = FALSE),
         selectizeInput("selected_states", "States to compare (ridgeline)", choices = state_choices,
                        selected = c("CA", "TX", "NY", "OH", "MI"), multiple = TRUE,
@@ -622,7 +622,7 @@ ui <- dashboardPage(
           -webkit-overflow-scrolling: touch;
         }
         .shiny-plot-output img {
-          min-width: 480px;
+          min-width: 360px;
           width: 100%;
           height: auto !important;
           display: block;
@@ -678,7 +678,7 @@ ui <- dashboardPage(
         fluidRow(
           box(
             title = "Data Cleaning & Audit Summary (Task 2)",
-            status = "warning", solidHeader = TRUE, width = 6,
+            status = "warning", solidHeader = TRUE, width = 12,
             p("All cleaning runs once when the app starts (top of app.R). QCEW: area_fips is read as text so leading zeros survive; statewide/unknown rows ",
               "(ending in 000/999), territories (FIPS > 56), the Total_All_Industries row, and non-positive values are removed; county-industries with fewer ",
               "than 50 workers are excluded from distributions and models to limit small-county noise; in the metro data, metros with fewer than 500 workers in a job are dropped from the bubble chart. OEWS: only o_group == \"detailed\" rows are kept to avoid ",
@@ -688,7 +688,7 @@ ui <- dashboardPage(
           ),
           box(
             title = "Engineered Features Summary (Task 2)",
-            status = "success", solidHeader = TRUE, width = 6,
+            status = "success", solidHeader = TRUE, width = 12,
             p("Derived columns created during cleaning and where they are used:"),
             tableOutput("features_table")
           )
@@ -713,7 +713,7 @@ ui <- dashboardPage(
         fluidRow(
           box(
             title = "Chart 1 (Task 3): Typical County vs. Typical Worker",
-            status = "primary", solidHeader = TRUE, width = 6,
+            status = "primary", solidHeader = TRUE, width = 12,
             plotOutput("chart_1", height = 360),
             p(tags$b("Insight: "), "For every industry the typical worker (dot) earns more than the typical county (box line), because big, high-paying ",
               "metro counties hold most of the jobs. The gap is extreme in Information: the median county pays about $1,240/week, but the average ",
@@ -723,9 +723,9 @@ ui <- dashboardPage(
           ),
           box(
             title = "Task 3 Summary Table (Typical County vs. Typical Worker)",
-            status = "info", solidHeader = TRUE, width = 6,
+            status = "info", solidHeader = TRUE, width = 12,
             tableOutput("task3_table"),
-            p(tags$b("BLS US000 check: "), "Our employment-weighted averages land within about 1% of BLS's official national (US000) private-sector ",
+            p(tags$b("BLS US000 check: "), "This table uses ALL counties (the KPI cards above follow the sidebar slider). Our employment-weighted averages land within about 1% of BLS's official national (US000) private-sector ",
               "weekly wages. The small differences are expected: counties whose data BLS suppresses for confidentiality (disclosure code \"N\") ",
               "are missing from our county file but are included in the official national total.",
               style = "margin-top: 8px; color: #4a5568; font-size: 13px;")
@@ -736,16 +736,16 @@ ui <- dashboardPage(
         fluidRow(
           box(
             title = "Chart 2: Ridgeline - County Wages by State",
-            status = "primary", solidHeader = TRUE, width = 6,
+            status = "primary", solidHeader = TRUE, width = 12,
             plotOutput("chart_2", height = 360),
-            p(tags$b("Insight: "), "Within the same industry, the state matters. California counties have the highest median in all three industries ",
+            p(tags$b("Insight: "), "(Default view: Information) Within the same industry, the state matters. California counties have the highest median in all three industries ",
               "(e.g., Information about $1,590/week vs. about $1,230 in Ohio), and each state's ridge is wide - rural and metro counties in the same state ",
               "can differ by hundreds of dollars a week. Change the industry or states in the sidebar to compare.",
               style = "margin-top: 8px; color: #4a5568;")
           ),
           box(
             title = "Chart 3: Dumbbell - Entry-Level vs. Senior Pay",
-            status = "primary", solidHeader = TRUE, width = 6,
+            status = "primary", solidHeader = TRUE, width = 12,
             plotOutput("chart_3", height = 360),
             p(tags$b("Insight: "), "Career upside varies hugely by job. In Computer & Math, Computer and Information Research Scientists go from about $81K ",
               "(10th percentile) to $232K (90th) - a $151K gap. Pick Food Prep & Serving and the biggest gaps are only about $50-60K. ",
@@ -760,7 +760,7 @@ ui <- dashboardPage(
             title = "Chart 4: Choropleth Map - Where the Selected Industry Pays the Most",
             status = "primary", solidHeader = TRUE, width = 12,
             plotOutput("chart_4", height = 420),
-            p(tags$b("Insight: "), "For Information, the top-paying counties (500+ workers) are the San Francisco Bay Area (San Mateo, Santa Clara, San Francisco, Alameda), ",
+            p(tags$b("Insight: "), "(Default view: Information) For Information, the top-paying counties (500+ workers) are the San Francisco Bay Area (San Mateo, Santa Clara, San Francisco, Alameda), ",
               "Seattle's King County, and the Boston area - plus one surprise, rural Crook County, Oregon, home to large tech data centers. ",
               "The lowest state medians are in the Midwest and South (Indiana, Missouri, Arkansas, about $1,000/week). Healthcare looks different: ",
               "its peaks are hospital towns such as Olmsted County, MN (Mayo Clinic). Grey counties are suppressed by BLS for confidentiality.",
@@ -772,7 +772,7 @@ ui <- dashboardPage(
         fluidRow(
           box(
             title = "Chart 5: Bubble Scatter - Does Job Concentration Mean Higher Pay?",
-            status = "primary", solidHeader = TRUE, width = 6,
+            status = "primary", solidHeader = TRUE, width = 12,
             plotOutput("chart_5", height = 380),
             p(tags$b("Insight: "), "It depends on the job. For Software Developers, metros with more developers pay much more (correlation r = 0.60): ",
               "San Jose has 7x the U.S. concentration and a $208K median. For Registered Nurses the link is slightly negative (r = -0.20), and for ",
@@ -782,7 +782,7 @@ ui <- dashboardPage(
           ),
           box(
             title = "Chart 6: Horizontal Bar - Highest & Lowest Paying Jobs",
-            status = "primary", solidHeader = TRUE, width = 6,
+            status = "primary", solidHeader = TRUE, width = 12,
             plotOutput("chart_6", height = 380),
             p(tags$b("Insight: "), "The best-paid jobs with a published median are physicians, airline pilots, and nurse anesthetists at about $210K-$240K a year; ",
               "the lowest are fast-food cooks, restaurant hosts, and counter workers at about $30K - roughly an 8x difference. ",
@@ -825,7 +825,7 @@ ui <- dashboardPage(
               "Counties with fewer than 50 Information workers are excluded to avoid small-county noise. Significance level: alpha = 0.05.",
               style = "color: #4a5568;"),
             tableOutput("hypothesis_test_table"),
-            fluidRow(
+            fluidRow(style = "margin-left: 0; margin-right: 0;",
               column(6, h4("Average weekly wage by region", style = "font-weight: 600;"), tableOutput("anova_means_table")),
               column(6, h4("Which regions differ? (Tukey post-hoc)", style = "font-weight: 600;"), tableOutput("anova_tukey_table"))
             ),
@@ -891,7 +891,7 @@ ui <- dashboardPage(
         fluidRow(
           box(
             title = "Linear Trend Plot (geom_smooth(method = 'lm'))",
-            status = "primary", solidHeader = TRUE, width = 6,
+            status = "primary", solidHeader = TRUE, width = 12,
             plotOutput("lm_trend_plot", height = 330),
             p(tags$b("Insight: "), "In every industry the line slopes upward: counties with more businesses pay more. The industry gap holds at every county size - ",
               "Information sits highest and its line climbs fastest, because big tech hubs pay far above small-town Information jobs, while Retail stays lowest everywhere.",
@@ -899,7 +899,7 @@ ui <- dashboardPage(
           ),
           box(
             title = "Residual Diagnostic Plot (Residuals vs. Fitted)",
-            status = "primary", solidHeader = TRUE, width = 6,
+            status = "primary", solidHeader = TRUE, width = 12,
             plotOutput("lm_resid_plot", height = 330),
             p(tags$b("Diagnostics & Limitations: "), "Most residuals form an even band around 0, so the linear form works well for typical counties. ",
               "Two warnings: (1) the vertical band near 7.0-7.2 (Information counties) is much wider, so errors are less even for that sector; ",
@@ -1072,7 +1072,8 @@ server <- function(input, output, session) {
       geom_density_ridges(fill = "steelblue", alpha = 0.7, scale = 0.95,
                           quantile_lines = TRUE, quantiles = 2) +
       scale_x_log10(labels = label_dollar(accuracy = 1),
-                    breaks = c(300, 500, 700, 1000, 1500, 2000, 3000, 5000)) +
+                    breaks = c(300, 500, 1000, 2000, 5000),
+                    guide = guide_axis(check.overlap = TRUE)) +
       labs(title = paste("County weekly wages:", input$selected_industry),
            subtitle = "Each ridge = one state's counties; line = state median",
            x = "Average weekly wage (log scale)", y = NULL,
@@ -1207,11 +1208,11 @@ Top-coded jobs (e.g., surgeons, CEOs) not shown" else ""),
   output$hypothesis_test_table <- renderTable({
     tibble(
       Test                 = "One-way ANOVA: log(weekly wage) ~ region",
-      `Groups compared`    = "Northeast, Midwest, South, West (Information sector)",
+      `Groups compared`    = "4 Census regions (Information sector)",
       `Sample size (N)`    = comma(nrow(anova_df)),
       `F-statistic`        = paste0("F(", anova_df1, ", ", anova_df2, ") = ", round(anova_F, 1)),
       `p-value`            = format.pval(anova_p, digits = 3, eps = 0.001),
-      `Welch check (unequal spread)` = paste0("F = ", round(welch_fit$statistic, 1), ", p ",
+      `Welch check` = paste0("F = ", round(welch_fit$statistic, 1), ", p ",
                                               format.pval(welch_fit$p.value, digits = 3, eps = 0.001)),
       `Decision (alpha = 0.05)` = anova_decision
     )
@@ -1359,8 +1360,8 @@ Top-coded jobs (e.g., surgeons, CEOs) not shown" else ""),
       geom_vline(xintercept = ci[1, "fit"], color = "#2563eb", linewidth = 1.2) +
       geom_vline(xintercept = bench_median(), color = "#e11d48", linetype = "dashed", linewidth = 0.9) +
       scale_x_log10(labels = label_dollar(accuracy = 1)) +
-      labs(title = paste0("Your prediction vs. all ", input$pred_industry, " counties"),
-           subtitle = "Blue line = predicted wage (shaded = 95% CI)  |  Red dashed = actual median county",
+      labs(title = "Your prediction vs. real counties",
+           subtitle = paste0(input$pred_industry, "\nBlue = prediction (shaded = 95% CI) | Red dashed = median county"),
            x = "Average weekly wage (log scale)", y = "Number of counties",
            caption = "Source: U.S. Bureau of Labor Statistics, QCEW 2024") +
       theme_bls()
