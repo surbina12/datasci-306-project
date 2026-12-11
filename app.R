@@ -779,36 +779,217 @@ server <- function(input, output, session) {
   # TODO: Create a reactive() that filters your cleaned dataset using input$selected_industry / input$min_emp
   # filtered_data <- reactive({ ... })
 
-  output$kpi_total_emp <- renderValueBox({
-    # TODO: Compute a dynamic summary KPI from your reactive filtered dataset
-    valueBox("TODO", "Active Selection KPI 1", color = "light-blue", width = NULL)
-  })
-  output$kpi_weighted_avg <- renderValueBox({
-    # TODO (Task 3): Compute your weighted average here (e.g., employment-weighted wage or workplace size)
-    valueBox("TODO", "Weighted Average (Task 3)", color = "teal", width = NULL)
-  })
-  output$kpi_unweighted_med <- renderValueBox({
-    # TODO (Task 3): Compute your unweighted geographic median here
-    valueBox("TODO", "Unweighted Median (Task 3)", color = "purple", width = NULL)
-  })
-
-  output$task3_table <- renderTable({
-    # TODO (Task 3): Group by industry/category and compute unweighted median, weighted average, and % gap
-    tibble(
-      Group = "TODO: Group by industry or category",
-      `Unweighted Median` = "TODO",
-      `Weighted Average`  = "TODO",
-      `Gap (%)`           = "TODO"
-    )
-  }, striped = TRUE, width = "100%")
-
-  # TODO: Replace each placeholder_plot(...) below with your real ggplot2 charts!
-  output$chart_1 <- renderPlot({ placeholder_plot("TODO: Add Chart 1 (e.g., Violin + Boxplot + Weighted Mean)") }, res = 96)
-  output$chart_2 <- renderPlot({ placeholder_plot("TODO: Add Chart 2 (e.g., Indexed Line or Histogram + Density)") }, res = 96)
-  output$chart_3 <- renderPlot({ placeholder_plot("TODO: Add Chart 3 (e.g., Calendar Heatmap or Faceted Small Multiples)") }, res = 96)
-  output$chart_4 <- renderPlot({ placeholder_plot("TODO: Add Chart 4 (e.g., Dumbbell Range or Horizontal Bar Chart)") }, res = 96)
-  output$chart_5 <- renderPlot({ placeholder_plot("TODO: Add Chart 5 (e.g., Scatter / Bubble Plot or State Density)") }, res = 96)
-  output$chart_6 <- renderPlot({ placeholder_plot("TODO: Add Chart 6 (e.g., Choropleth Map, Treemap, or Beeswarm Plot)") }, res = 96)
+  bls_caption <- "Source: U.S. Bureau of Labor Statistics"
+  
+  # ---- Task 3: typical county (unweighted median) vs. typical worker (weighted avg) ----
+  # Official BLS QCEW US000 private-sector average weekly wages (own_code 5), used to
+  # verify our county-summed weighted averages
+  bls_us000 <- tibble(
+    industry_label = c("Information_Tech_Media", "Retail_Trade", "Healthcare_Social_Assistance"),
+    bls_official   = c(3355, 809, 1243)
+  )
+  
+  task3 <- qcew_clean |>
+    group_by(industry_label, industry_clean) |>
+    summarise(
+      n_counties        = n(),
+      total_emp         = sum(annual_avg_emplvl),
+      unweighted_median = median(annual_avg_wkly_wage),                              # typical county
+      weighted_avg      = sum(total_annual_wages) / (52 * sum(annual_avg_emplvl)),   # typical worker
+      .groups = "drop"
+    ) |>
+    mutate(gap_pct = 100 * (weighted_avg / unweighted_median - 1)) |>
+    left_join(bls_us000, by = "industry_label") |>
+    mutate(diff_vs_bls_pct = 100 * (weighted_avg / bls_official - 1)) |>
+    arrange(desc(gap_pct))
+  
+  # Chart 1 (Task 3): violin + boxplot of counties, red dot = weighted average
+  make_task3_violin <- function(selected, min_emp = 0) {
+    df <- qcew_clean |>
+      filter(annual_avg_emplvl >= min_emp) |>
+      mutate(highlight = industry_clean == selected)
+    
+    ggplot(df, aes(industry_clean, annual_avg_wkly_wage)) +
+      geom_violin(aes(fill = highlight), color = NA, show.legend = FALSE) +
+      geom_boxplot(width = 0.12, outlier.shape = NA) +
+      geom_point(data = task3, aes(y = weighted_avg), color = "red", size = 3.5) +
+      scale_fill_manual(values = c(`TRUE` = "#9ecae1", `FALSE` = "grey85")) +
+      scale_x_discrete(labels = label_wrap(15)) +
+      scale_y_log10(labels = label_dollar(accuracy = 1)) +
+      labs(title = "Typical County vs. Typical Worker: Weekly Wages by Industry",
+           subtitle = paste0("Violin/box = ",
+                             if (min_emp > 0) paste0("counties with at least ", comma(min_emp), " workers") else "all counties",
+                             " (box line = unweighted median); blue = selected industry\n",
+                             "Red dot = employment-weighted average across all counties (typical worker)"),
+           x = NULL, y = "Average weekly wage (USD, log scale)",
+           caption = paste0(bls_caption, ", QCEW 2024")) +
+      theme_minimal(base_size = 13)
+  }
+  
+  # ---- Chart 2: Ridgeline (QCEW) ----
+  # Question: How do county wage distributions compare across states for one industry?
+  state_choices <- sort(unique(qcew_clean$state_abbr))
+  
+  make_ridgeline <- function(ind, states) {
+    qcew_clean |>
+      filter(industry_clean == ind, state_abbr %in% states) |>
+      ggplot(aes(annual_avg_wkly_wage,
+                 fct_reorder(state_abbr, annual_avg_wkly_wage, median))) +
+      geom_density_ridges(fill = "steelblue", alpha = 0.7, scale = 0.95,
+                          quantile_lines = TRUE, quantiles = 2) +
+      scale_x_log10(labels = label_dollar(accuracy = 1),
+                    breaks = c(300, 400, 500, 700, 1000, 1500, 2000, 3000, 5000)) +
+      labs(title = paste("County Weekly Wage Distributions:", ind),
+           subtitle = "Each ridge = one state's counties; line = state median",
+           x = "Average weekly wage (USD, log scale)", y = NULL,
+           caption = paste0(bls_caption, ", QCEW 2024")) +
+      theme_minimal(base_size = 13)
+  }
+  
+  # ---- Chart 3: Choropleth map (QCEW) ----
+  # Question: Where are high- and low-wage counties clustered for a given industry?
+  make_map <- function(ind) {
+    df <- qcew_clean |>
+      filter(industry_clean == ind) |>
+      transmute(fips = area_fips, wage = annual_avg_wkly_wage)
+    lims <- quantile(df$wage, c(0.02, 0.98), na.rm = TRUE)   # trims extreme outliers from the color range
+    
+    plot_usmap(regions = "counties", data = df, values = "wage", color = NA) +
+      scale_fill_viridis_c(name = "Weekly wage", labels = label_dollar(accuracy = 1),
+                           transform = "log10", limits = lims, oob = scales::squish,
+                           na.value = "grey90") +
+      labs(title = paste("Where", ind, "Pays the Most"),
+           subtitle = "County average weekly wage; colors capped at 2nd/98th percentile; grey = suppressed or no data",
+           caption = paste0(bls_caption, ", QCEW 2024")) +
+      theme(legend.position = "right",
+            plot.title = element_text(size = 16),
+            plot.subtitle = element_text(size = 11))
+  }
+  
+  # ---- Occupation family lookup (used by Charts 4 and 7) ----
+  soc_families <- tibble(
+    family = c("11","13","15","17","29","35","41","43","47","51","53"),
+    family_name = c("Management","Business & Finance","Computer & Math","Engineering",
+                    "Healthcare Practitioners","Food Prep & Serving","Sales",
+                    "Office & Admin","Construction","Production","Transportation"))
+  family_choices <- setNames(soc_families$family, soc_families$family_name)
+  
+  # ---- Chart 4: Dumbbell (OEWS national) ----
+  # Question: Which occupations have the widest gap between entry-level and senior pay?
+  make_dumbbell <- function(family, n = 10) {
+    fam_name <- soc_families$family_name[soc_families$family == family]
+    
+    oews_nat |>
+      filter(o_group == "detailed", str_sub(occ_code, 1, 2) == family,
+             !is.na(a_pct10), !is.na(a_pct90),                 # drops top-coded jobs
+             !str_detect(occ_title, "All Other")) |>           # drop catch-all categories
+      mutate(gap = a_pct90 - a_pct10) |>
+      slice_max(gap, n = n) |>
+      mutate(job = fct_reorder(str_wrap(occ_title, 40), gap)) |>
+      ggplot(aes(y = job)) +
+      geom_segment(aes(x = a_pct10, xend = a_pct90, yend = job),
+                   color = "grey70", linewidth = 1.5) +
+      geom_point(aes(x = a_pct10), color = "#1b9e77", size = 3) +
+      geom_point(aes(x = a_pct90), color = "#d95f02", size = 3) +
+      scale_x_continuous(labels = label_dollar(accuracy = 1)) +
+      labs(title = paste("Entry-Level vs. Senior Pay:", fam_name),
+           subtitle = paste("Top", n, "occupations by pay gap; green = 10th percentile, orange = 90th percentile"),
+           x = "Annual wage (USD)", y = NULL,
+           caption = paste0(bls_caption, ", OEWS 2024")) +
+      theme_minimal(base_size = 13)
+  }
+  
+  # ---- Chart 5: Bubble scatter (OEWS MSA) ----
+  # Question: Do metros where an occupation is more concentrated pay more for it?
+  bubble_occ_choices <- oews_msa |>
+    filter(o_group == "detailed", !is.na(loc_quotient), tot_emp >= 500) |>
+    count(occ_title) |>
+    filter(n >= 20) |>                  # only occupations found in 20+ metros
+    pull(occ_title) |>
+    sort()
+  
+  make_bubble <- function(occ, min_emp = 1000) {
+    df <- oews_msa |>
+      filter(o_group == "detailed", occ_title == occ, tot_emp >= min_emp,
+             !is.na(loc_quotient), !is.na(a_median),
+             !str_detect(area_title, ", PR$")) |>              # drop Puerto Rico, matching QCEW territory filter
+      mutate(metro = str_remove(area_title, "-.*(?=,)"))      # "San Jose-Sunnyvale-..., CA" -> "San Jose, CA"
+    validate(need(nrow(df) >= 3, "Too few metros meet this employment floor. Lower the slider."))
+    
+    nat_median <- oews_nat |> filter(o_group == "detailed", occ_title == occ) |> pull(a_median) |> first()
+    
+    ggplot(df, aes(loc_quotient, a_median)) +
+      geom_hline(yintercept = nat_median, linetype = "dashed", color = "grey50") +
+      geom_vline(xintercept = 1, linetype = "dotted", color = "grey50") +
+      geom_point(aes(size = tot_emp), alpha = 0.5, color = "steelblue") +
+      geom_smooth(method = "lm", formula = y ~ x, se = FALSE, color = "#d95f02", linewidth = 0.8) +
+      geom_text_repel(data = slice_max(df, a_median, n = 5),
+                      aes(label = metro), size = 3.5, min.segment.length = 0,
+                      bg.color = "white", bg.r = 0.15, box.padding = 0.5) +
+      scale_y_continuous(labels = label_dollar(accuracy = 1)) +
+      scale_size_area(name = "Employment", labels = label_comma(), max_size = 12) +
+      labs(title = paste0(occ, ": Does Concentration Mean Higher Pay?"),
+           subtitle = paste0("Each bubble = one metro with at least ", comma(min_emp),
+                             " workers\nDashed = U.S. median; dotted = U.S.-average concentration; orange = linear trend"),
+           x = "Location quotient (1 = U.S. average concentration)",
+           y = "Median annual wage (USD)",
+           caption = paste0(bls_caption, ", OEWS 2024")) +
+      theme_minimal(base_size = 13)
+  }
+  
+  # ---- Chart 6: Horizontal bar (OEWS national) ----
+  # Question: Which occupations pay the highest and lowest median wages?
+  make_bar <- function(which = "Highest", n = 15) {
+    df <- oews_nat |>
+      filter(o_group == "detailed", !is.na(a_median),
+             !str_detect(occ_title, "All Other"))
+    df <- if (which == "Highest") slice_max(df, a_median, n = n) else slice_min(df, a_median, n = n)
+    
+    ggplot(df, aes(a_median, fct_reorder(str_wrap(occ_title, 45), a_median,
+                                         .desc = (which == "Lowest")))) +
+      geom_col(fill = if (which == "Highest") "#2c7fb8" else "#de2d26", width = 0.7) +
+      geom_text(aes(label = label_dollar(scale = 1e-3, suffix = "K", accuracy = 1)(a_median)),
+                hjust = -0.15, size = 3.5) +
+      scale_x_continuous(labels = label_dollar(accuracy = 1),
+                         expand = expansion(mult = c(0, 0.12))) +
+      labs(title = paste(which, "Paying Occupations in the U.S."),
+           subtitle = paste0(if (which == "Highest") "Top " else "Bottom ", n,
+                             " by median annual wage",
+                             if (which == "Highest") "; top-coded jobs (e.g., surgeons) not shown" else ""),
+           x = "Median annual wage (USD)", y = NULL,
+           caption = paste0(bls_caption, ", OEWS 2024")) +
+      theme_minimal(base_size = 13) +
+      theme(panel.grid.major.y = element_blank())
+  }
+  
+  # ---- Chart 7: Jittered strip plot (OEWS national) ----
+  # Question: How spread out is pay within each occupation family, and how big is each family?
+  make_strip <- function(families, measure = "a_median") {
+    measure_label <- c(a_pct10 = "10th percentile (entry-level)",
+                       a_median = "median",
+                       a_pct90 = "90th percentile (senior)")[[measure]]
+    
+    df <- oews_nat |>
+      filter(o_group == "detailed", !str_detect(occ_title, "All Other")) |>
+      mutate(family = str_sub(occ_code, 1, 2), wage = .data[[measure]]) |>
+      filter(!is.na(wage), !is.na(tot_emp), family %in% families) |>
+      inner_join(soc_families, by = "family")
+    
+    ggplot(df, aes(wage, fct_reorder(family_name, wage, median))) +
+      geom_point(aes(size = tot_emp), alpha = 0.4, color = "steelblue",
+                 position = position_jitter(height = 0.2, width = 0, seed = 1)) +
+      stat_summary(fun = median, geom = "point", orientation = "y",
+                   shape = 124, size = 10, color = "#d95f02") +
+      scale_x_continuous(labels = label_dollar(accuracy = 1)) +
+      scale_size_area(name = "Employment", labels = label_comma(), max_size = 10) +
+      labs(title = "Pay Spread Within Occupation Families",
+           subtitle = paste0("Each dot = one occupation's ", measure_label,
+                             " annual wage (size = workers)\nOrange line = family median",
+                             if (measure == "a_pct90") "; top-coded jobs (e.g., CEOs, surgeons) not shown" else ""),
+           x = "Annual wage (USD)", y = NULL,
+           caption = paste0(bls_caption, ", OEWS 2024")) +
+      theme_minimal(base_size = 13)
+  }
 
   # --- TAB 3A OUTPUT: STATISTICAL HYPOTHESIS TEST (Task 5A) ------------------
   output$hypothesis_test_table <- renderTable({
@@ -862,66 +1043,4 @@ server <- function(input, output, session) {
 # 4. LAUNCH THE APP
 # ==============================================================================
 shinyApp(ui, server)
- 
- library(tidyverse)
- 
- oews_nat <-read_csv("data/bls_oews_national.csv")
- oews_msa <-read_csv("data/bls_oews_msa.csv")
- 
- qcew_raw <- read_csv("data/bls_qcew_county.csv",
-                      col_types = cols(area_fips = col_character()))
- 
- # ---- Explore ----
- glimpse(qcew_raw)                       # column names + types
- count(qcew_raw, industry_label)         # which industries we have
- summary(qcew_raw$annual_avg_wkly_wage)  # wage range, any weird values
- 
- # ---- Task 3: Weighted vs. Unweighted ----
- qcew_clean <- qcew_raw |>
-   filter(!str_detect(area_fips, "(000|999)$"),   # drop statewide / unknown-county rows
-          str_sub(area_fips, 1, 2) <= "56",         # 50 states + DC only
-          industry_label != "Total_All_Industries",
-          annual_avg_emplvl > 0,
-          annual_avg_wkly_wage > 0)
- 
- task3 <- qcew_clean |>
-   group_by(industry_label) |>
-   summarise(
-     n_counties        = n(),
-     unweighted_median = median(annual_avg_wkly_wage),
-     weighted_avg      = sum(total_annual_wages) / (52 * sum(annual_avg_emplvl)),
-     gap_pct           = 100 * (weighted_avg / unweighted_median - 1)
-   ) |>
-   arrange(desc(gap_pct))
- 
- task3
- 
- # ---- Task 3 chart: typical county vs. typical worker ----
- qcew_clean <- qcew_clean |> mutate(industry = str_replace_all(industry_label, "_", " "))
- task3      <- task3      |> mutate(industry = str_replace_all(industry_label, "_", " "))
- 
- ggplot(qcew_clean, aes(x = industry, y = annual_avg_wkly_wage)) +
-   geom_violin(fill = "grey85", color = NA) +
-   geom_boxplot(width = 0.12, outlier.shape = NA) +
-   geom_point(data = task3, aes(y = weighted_avg), color = "red", size = 3) +
-   scale_y_log10(labels = scales::label_dollar(accuracy = 1)) +
-   labs(title    = "Typical County vs. Typical Worker: Weekly Wages by Industry",
-        subtitle = "Violin/box = distribution across counties (box line = unweighted median)\nRed dot = employment-weighted average (typical worker)",
-        x = NULL, y = "Average weekly wage (log scale)",
-        caption = "Source: U.S. Bureau of Labor Statistics, QCEW") +
-   theme_minimal()
- 
- # ---- Task 3: verify against official BLS US000 (private sector) ----
- # Official values from BLS QCEW US000 rows (own_code 5), pulled once in the Console
- bls_us000 <- tibble(
-   industry_label = c("Information_Tech_Media", "Retail_Trade", "Healthcare_Social_Assistance"),
-   bls_official   = c(3355, 809, 1243)
- )
- 
- task3_verify <- task3 |>
-   left_join(bls_us000, by = "industry_label") |>
-   mutate(diff_pct = round(100 * (weighted_avg / bls_official - 1), 1)) |>
-   select(industry, n_counties, unweighted_median, weighted_avg, bls_official, diff_pct, gap_pct)
- 
- task3_verify
  
