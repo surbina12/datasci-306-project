@@ -1,6 +1,6 @@
 library(tidyverse); library(scales); library(ggridges); library(usmap); library(ggrepel)
 source("scripts/data_cleaning.R")   # loads your cleaned data frames
-
+oews_national <- oews_nat
 bls_caption <- "Source: U.S. Bureau of Labor Statistics"
 
 ls()                          # what are your data frames called?
@@ -85,3 +85,38 @@ make_map <- function(ind) {
 }
 
 make_map("Information Tech Media")   # use the exact spelling from unique(qcew_clean$industry)
+
+# ---- Occupation family lookup (used by charts 3 and 6) ----
+soc_families <- tibble(
+  family = c("11","13","15","17","29","35","41","43","47","51","53"),
+  family_name = c("Management","Business & Finance","Computer & Math","Engineering",
+                  "Healthcare Practitioners","Food Prep & Serving","Sales",
+                  "Office & Admin","Construction","Production","Transportation"))
+
+# ---- Chart 3: Dumbbell (OEWS national) ----
+# Question: Which occupations have the widest gap between entry-level and senior pay?
+make_dumbbell <- function(family, n = 15) {
+  fam_name <- soc_families$family_name[soc_families$family == family]
+  
+  oews_national |>
+    filter(o_group == "detailed", str_sub(occ_code, 1, 2) == family,
+           !is.na(a_pct10), !is.na(a_pct90),
+           !str_detect(occ_title, "All Other")) |>          # drop catch-all categories
+    mutate(gap = a_pct90 - a_pct10) |>
+    slice_max(gap, n = n) |>
+    mutate(job = fct_reorder(str_wrap(occ_title, 30), gap)) |>   # wrap instead of truncate
+    ggplot(aes(y = job)) +
+    geom_segment(aes(x = a_pct10, xend = a_pct90, yend = job),
+                 color = "grey70", linewidth = 1.5) +
+    geom_point(aes(x = a_pct10), color = "#1b9e77", size = 3) +
+    geom_point(aes(x = a_pct90), color = "#d95f02", size = 3) +
+    scale_x_continuous(labels = label_dollar(accuracy = 1)) +
+    labs(title = paste("Entry-Level vs. Senior Pay:", fam_name),
+         subtitle = paste("Top", n, "occupations by pay gap; green = 10th percentile, orange = 90th percentile"),
+         x = "Annual wage (USD)", y = NULL,
+         caption = "Source: U.S. Bureau of Labor Statistics, OEWS") +
+    theme_minimal(base_size = 13)
+}
+
+make_dumbbell("15")         # Computer & Math
+make_dumbbell("29", n = 10) # Healthcare, fewer jobs
