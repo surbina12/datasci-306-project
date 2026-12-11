@@ -25,7 +25,7 @@
 #            (Type `q()` to exit the R Console when finished. Do NOT type
 #            `shiny::runApp()` directly into bash/Terminal.)
 #      To stop the app, click the red Stop icon in RStudio (or press Ctrl+C).
-#   4. Fill in your R code at each clearly marked `# TODO (STEP 1..7)` section.
+#   4. Fill in your R code at each clearly marked `#(STEP 1..7)` section.
 #
 # All responsive CSS (side-by-side KPI cards, smooth right-pane scrolling,
 # mobile/narrow sidebar overlay, and auto-resizing plots) is ALREADY built in -
@@ -87,7 +87,7 @@ state_lookup <- tibble(
 )
 
 # ==============================================================================
-# TODO (STEP 1): LOAD & CLEAN YOUR BLS DATASETS (AT THE TOP OF app.R)
+# (STEP 1): LOAD & CLEAN YOUR BLS DATASETS (AT THE TOP OF app.R)
 # ==============================================================================
 # Put your data-loading, auditing, cleaning, and feature-engineering R code
 # right here in the TOP section of app.R (above `ui <-` and `server <-`).
@@ -123,7 +123,7 @@ oews_msa <- read_csv(
 
 # --- END STEP 1a -------------------------------------------------------------
 
-# 1b. TODO (Task 2): Write your data audit, cleaning, and feature-engineering code here!
+# 1b. (Task 2): Write your data audit, cleaning, and feature-engineering code here!
 #   - Audit missing values (e.g., 2025-10-01 time-series gaps, OEWS hourly/top-coded NAs)
 #   - Filter non-county rows ending in 000/999 and territories (> "56") in QCEW
 #   - Filter to ONE o_group level in OEWS (e.g., "detailed" or "major") because OEWS
@@ -259,12 +259,12 @@ audit_log <- tibble(
 
 # --- END STEP 1b -------------------------------------------------------------
 
-# TODO: Replace with real dropdown choices from your cleaned dataset (e.g., sort(unique(qcew_clean$industry_clean)))
-#filter_choices <- c("TODO: Load your data in STEP 1")
+#Replace with real dropdown choices from your cleaned dataset (e.g., sort(unique(qcew_clean$industry_clean)))
+#filter_choices <- c("Load your data in STEP 1")
 filter_choices <- sort(unique(qcew_clean$industry_clean))
 
 # ==============================================================================
-# TODO (STEP 2): RUN YOUR STATISTICAL HYPOTHESIS TEST (Task 5A)
+# (STEP 2): RUN YOUR STATISTICAL HYPOTHESIS TEST (Task 5A)
 # ==============================================================================
 # Run your Module 18 statistical hypothesis test here (t.test, aov, chisq.test,
 # or cor.test). Note: Linear regression model building (lm()) goes LAST in
@@ -376,7 +376,7 @@ ui <- dashboardPage(
     ),
     
     # --- Sidebar Filters for Tab 2 (Charts) ---
-    # TODO (STEP 4A): Customize these inputs to match your chosen focus area & charts
+    #(STEP 4A): Customize these inputs to match your chosen focus area & charts
     conditionalPanel(
       condition = "input.tabs == 'charts'",
       div(
@@ -638,7 +638,7 @@ ui <- dashboardPage(
     tabItems(
       # =======================================================================
       # TAB 1: OVERVIEW & DATA AUDIT (Task 1 & Task 2)
-      # TODO (STEP 3): Replace the title, lens, and research questions below
+      # (STEP 3): Replace the title, lens, and research questions below
       # =======================================================================
       tabItem(
         tabName = "overview",
@@ -697,7 +697,7 @@ ui <- dashboardPage(
       
       # =======================================================================
       # TAB 2: INTERACTIVE DATA STORY & CHARTS (Task 3 + Task 4: 6+ Chart Types)
-      # TODO (STEP 4B): Wire your 6+ distinct ggplot2 charts & written insights
+      # (STEP 4B): Wire your 6+ distinct ggplot2 charts & written insights
       # =======================================================================
       tabItem(
         tabName = "charts",
@@ -768,7 +768,7 @@ ui <- dashboardPage(
           )
         ),
         
-        # Charts 5 & 6 - still to do
+        # Charts 5 & 6
         fluidRow(
           box(
             title = "Chart 5: Bubble Scatter - Does Job Concentration Mean Higher Pay?",
@@ -914,7 +914,7 @@ ui <- dashboardPage(
 )
 
 # ==============================================================================
-# TODO (STEP 6): FILL IN YOUR SERVER LOGIC (REACTIVES, CHARTS, TABLES, PREDICT)
+# (STEP 6): FILL IN YOUR SERVER LOGIC (REACTIVES, CHARTS, TABLES, PREDICT)
 # ==============================================================================
 server <- function(input, output, session) {
   
@@ -1072,8 +1072,7 @@ server <- function(input, output, session) {
       geom_density_ridges(fill = "steelblue", alpha = 0.7, scale = 0.95,
                           quantile_lines = TRUE, quantiles = 2) +
       scale_x_log10(labels = label_dollar(accuracy = 1),
-                    breaks = c(300, 500, 1000, 2000, 5000),
-                    guide = guide_axis(check.overlap = TRUE)) +
+                    breaks = c(300, 500, 700, 1000, 1500, 2000, 3000, 5000)) +
       labs(title = paste("County weekly wages:", input$selected_industry),
            subtitle = "Each ridge = one state's counties; line = state median",
            x = "Average weekly wage (log scale)", y = NULL,
