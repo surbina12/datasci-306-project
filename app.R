@@ -5,7 +5,7 @@
 #   0. Prerequisites: Make sure R (>= 4.1.0, recommended 4.4.x or 4.5.x) and
 #      RStudio Desktop are installed on your computer first, along with the
 #      required packages (run once inside the R Console):
-#        install.packages(c("shiny", "shinydashboard", "tidyverse", "scales", "broom"))
+#        install.packages(c("shiny", "shinydashboard", "tidyverse", "scales", "broom", "ggridges", "ggrepel", "usmap"))
 #   1. Download the BLS CSVs into `data/` (run once in Terminal):
 #        Rscript fetch_bls_data.R
 #   2. Do NOT rename this file - leave it named `app.R` right next to the `data/`
@@ -325,7 +325,9 @@ task3 <- qcew_clean |>
   mutate(gap_pct = 100 * (weighted_avg / unweighted_median - 1)) |>
   arrange(desc(gap_pct))
 
-# Official BLS US000 national private-sector weekly wages (own_code 5), pulled once from BLS
+# Official BLS US000 national private-sector (own_code 5) average weekly wages, 2024 annual average.
+# Source: BLS QCEW Data Viewer (https://data.bls.gov/cew/apps/data_views/data_views.htm),
+# U.S. total for NAICS 51, 44-45 and 62. Typed in by hand so app.R makes no live BLS API calls.
 bls_us000 <- tibble(
   industry_label = c("Information_Tech_Media", "Retail_Trade", "Healthcare_Social_Assistance"),
   bls_official   = c(3355, 809, 1243)
@@ -1137,9 +1139,11 @@ server <- function(input, output, session) {
       geom_vline(xintercept = 1, linetype = "dotted", color = "grey50") +
       geom_point(aes(size = tot_emp), alpha = 0.5, color = "steelblue") +
       geom_smooth(method = "lm", formula = y ~ x, se = FALSE, color = "#d95f02", linewidth = 0.8) +
-      geom_text_repel(data = slice_max(df, a_median, n = 4),
-                      aes(label = metro), size = 3.2, min.segment.length = 0,
-                      bg.color = "white", bg.r = 0.15, box.padding = 0.5, seed = 1) +
+      geom_label_repel(data = slice_max(df, a_median, n = 4),
+                       aes(label = metro), size = 3.2, fill = alpha("white", 0.85),
+                       label.size = 0, label.padding = 0.15, box.padding = 0.6,
+                       point.padding = 0.5, force = 4, max.overlaps = Inf,
+                       min.segment.length = 0, seed = 42) +
       scale_y_continuous(labels = label_dollar(accuracy = 1, scale = 1e-3, suffix = "K")) +
       scale_size_area(name = "Workers", labels = label_comma(), max_size = 10) +
       labs(title = paste0(occ, ": concentration vs. pay"),
@@ -1302,8 +1306,8 @@ Top-coded jobs (e.g., surgeons, CEOs) not shown" else ""),
           term == "log(annual_avg_estabs)" ~
             paste0("Doubling the number of businesses -> wages about ", round(100 * (2^estimate - 1), 1), "% higher, holding the rest constant"),
           str_detect(term, "industry_clean") ~
-            paste0(str_remove(term, "industry_clean"), " pays about ", round(100 * (exp(estimate) - 1), 1),
-                   "% vs. ", base_industry, " in a same-sized county")
+            paste0(str_remove(term, "industry_clean"), " pays about ", abs(round(100 * (exp(estimate) - 1), 1)),
+                   if_else(estimate >= 0, "% more", "% less"), " than ", base_industry, " in a same-sized county")
         ),
         term      = str_replace(term, "industry_clean", "Industry: "),
         estimate  = sprintf("%.4f", estimate),
@@ -1341,7 +1345,7 @@ Top-coded jobs (e.g., surgeons, CEOs) not shown" else ""),
       Value  = c(dollar(ci[1, "fit"], accuracy = 1),
                  paste0(dollar(ci[1, "lwr"], accuracy = 1), " to ", dollar(ci[1, "upr"], accuracy = 1)),
                  dollar(bench_median(), accuracy = 1),
-                 paste0(percent(gap, accuracy = 0.1), if_else(gap >= 0, " above", " below"), " the typical county"))
+                 paste0(percent(abs(gap), accuracy = 0.1), if_else(gap >= 0, " above", " below"), " the typical county"))
     )
   }, striped = TRUE, width = "100%")
   
