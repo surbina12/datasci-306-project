@@ -63,3 +63,25 @@ qcew_clean |>
 qcew_clean |>
   filter(industry == "Retail Trade", state_abbr %in% c("CA", "NY")) |>
   slice_max(annual_avg_wkly_wage, n = 5)
+
+# ---- Chart 2: Choropleth map (QCEW) ----
+# Question: Where are high- and low-wage counties clustered for a given industry?
+make_map <- function(ind) {
+  df <- qcew_clean |>
+    filter(industry == ind) |>
+    transmute(fips = area_fips, wage = annual_avg_wkly_wage)
+  lims <- quantile(df$wage, c(0.02, 0.98), na.rm = TRUE)   # trims extreme outliers from the color range
+  
+  plot_usmap(regions = "counties", data = df, values = "wage", color = NA) +
+    scale_fill_viridis_c(name = "Weekly wage", labels = label_dollar(accuracy = 1),
+                         transform = "log10", limits = lims, oob = scales::squish,
+                         na.value = "grey90") +
+    labs(title = paste("Where", ind, "Pays the Most"),
+         subtitle = "County average weekly wage; colors capped at 2nd/98th percentile; grey = suppressed or no data",
+         caption = "Source: U.S. Bureau of Labor Statistics, QCEW") +
+    theme(legend.position = "right",
+          plot.title = element_text(size = 16),
+          plot.subtitle = element_text(size = 10))
+}
+
+make_map("Information Tech Media")   # use the exact spelling from unique(qcew_clean$industry)
