@@ -1072,7 +1072,8 @@ server <- function(input, output, session) {
       geom_density_ridges(fill = "steelblue", alpha = 0.7, scale = 0.95,
                           quantile_lines = TRUE, quantiles = 2) +
       scale_x_log10(labels = label_dollar(accuracy = 1),
-                    breaks = c(300, 500, 700, 1000, 1500, 2000, 3000, 5000)) +
+                    breaks = c(300, 500, 1000, 2000, 5000),
+                    guide = guide_axis(check.overlap = TRUE)) +
       labs(title = paste("County weekly wages:", input$selected_industry),
            subtitle = "Each ridge = one state's counties; line = state median",
            x = "Average weekly wage (log scale)", y = NULL,
