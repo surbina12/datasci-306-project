@@ -150,3 +150,31 @@ make_bubble <- function(occ, min_emp = 500) {
          caption = "Source: U.S. Bureau of Labor Statistics, OEWS") +
     theme_minimal(base_size = 13)
 }
+
+# ---- Chart 5: Horizontal bar (OEWS national) ----
+# Question: Which occupations pay the highest and lowest median wages?
+make_bar <- function(which = "Highest", n = 15) {
+  df <- oews_national |>
+    filter(o_group == "detailed", !is.na(a_median),
+           !str_detect(occ_title, "All Other"))              # same catch-all rule as the dumbbell
+  df <- if (which == "Highest") slice_max(df, a_median, n = n) else slice_min(df, a_median, n = n)
+  
+  ggplot(df, aes(a_median, fct_reorder(str_wrap(occ_title, 35), a_median,
+                                       .desc = (which == "Lowest")))) +
+    geom_col(fill = if (which == "Highest") "#2c7fb8" else "#de2d26", width = 0.7) +
+    geom_text(aes(label = label_dollar(scale = 1e-3, suffix = "K", accuracy = 1)(a_median)),
+              hjust = -0.15, size = 3.5) +                    # value at end of each bar
+    scale_x_continuous(labels = label_dollar(accuracy = 1),
+                       expand = expansion(mult = c(0, 0.12))) +   # room for the labels
+    labs(title = paste(which, "Paying Occupations in the U.S."),
+         subtitle = paste0(if (which == "Highest") "Top " else "Bottom ", n,
+                           " by median annual wage",
+                           if (which == "Highest") "; top-coded jobs (e.g., surgeons) not shown" else ""),
+         x = "Median annual wage (USD)", y = NULL,
+         caption = "Source: U.S. Bureau of Labor Statistics, OEWS") +
+    theme_minimal(base_size = 13) +
+    theme(panel.grid.major.y = element_blank())
+}
+
+make_bar("Highest")
+make_bar("Lowest", n = 10)
