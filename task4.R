@@ -120,3 +120,33 @@ make_dumbbell <- function(family, n = 15) {
 
 make_dumbbell("15")         # Computer & Math
 make_dumbbell("29", n = 10) # Healthcare, fewer jobs
+
+# ---- Chart 4: Bubble scatter (OEWS MSA) ----
+# Question: Do metros where an occupation is more concentrated pay more for it?
+make_bubble <- function(occ, min_emp = 500) {
+  df <- oews_msa |>
+    filter(o_group == "detailed", occ_title == occ, tot_emp >= min_emp,
+           !is.na(loc_quotient), !is.na(a_median),
+           !str_detect(area_title, ", PR$")) |>
+    mutate(metro = str_remove(area_title, "-.*(?=,)"))
+  
+  nat_median <- oews_national |> filter(occ_title == occ) |> pull(a_median) |> first()
+  
+  ggplot(df, aes(loc_quotient, a_median)) +
+    geom_hline(yintercept = nat_median, linetype = "dashed", color = "grey50") +
+    geom_vline(xintercept = 1, linetype = "dotted", color = "grey50") +
+    geom_point(aes(size = tot_emp), alpha = 0.5, color = "steelblue") +
+    geom_smooth(method = "lm", se = FALSE, color = "#d95f02", linewidth = 0.8) +
+    geom_text_repel(data = slice_max(df, a_median, n = 5),
+                    aes(label = metro), size = 3.5, min.segment.length = 0,
+                    bg.color = "white", bg.r = 0.15, box.padding = 0.5) +
+    scale_y_continuous(labels = label_dollar(accuracy = 1)) +
+    scale_size_area(name = "Employment", labels = label_comma(), max_size = 12) +
+    labs(title = paste0(occ, ": Does Concentration Mean Higher Pay?"),
+         subtitle = paste0("Each bubble = one metro with at least ", comma(min_emp),
+                           " workers; dashed = U.S. median; dotted = U.S.-average concentration"),
+         x = "Location quotient (1 = U.S. average concentration)",
+         y = "Median annual wage (USD)",
+         caption = "Source: U.S. Bureau of Labor Statistics, OEWS") +
+    theme_minimal(base_size = 13)
+}
