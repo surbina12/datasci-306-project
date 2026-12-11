@@ -167,8 +167,7 @@ make_bar <- function(which = "Highest", n = 15) {
     scale_x_continuous(labels = label_dollar(accuracy = 1),
                        expand = expansion(mult = c(0, 0.12))) +   # room for the labels
     labs(title = paste(which, "Paying Occupations in the U.S."),
-         subtitle = paste0(if (which == "Highest") "Top " else "Bottom ", n,
-                           " by median annual wage",
+         subtitle = paste0("Top ", n, " by median annual wage",
                            if (which == "Highest") "; top-coded jobs (e.g., surgeons) not shown" else ""),
          x = "Median annual wage (USD)", y = NULL,
          caption = "Source: U.S. Bureau of Labor Statistics, OEWS") +
@@ -178,3 +177,35 @@ make_bar <- function(which = "Highest", n = 15) {
 
 make_bar("Highest")
 make_bar("Lowest", n = 10)
+
+# ---- Chart 6: Jittered strip plot (OEWS national) ----
+# Question: How spread out is pay within each occupation family, and how big is each family?
+make_strip <- function(families, measure = "a_median") {
+  measure_label <- c(a_pct10 = "10th percentile (entry-level)",
+                     a_median = "median",
+                     a_pct90 = "90th percentile (senior)")[[measure]]
+  
+  df <- oews_national |>
+    filter(o_group == "detailed", !str_detect(occ_title, "All Other")) |>
+    mutate(family = str_sub(occ_code, 1, 2), wage = .data[[measure]]) |>
+    filter(!is.na(wage), !is.na(tot_emp), family %in% families) |>
+    inner_join(soc_families, by = "family")
+  
+  ggplot(df, aes(wage, fct_reorder(family_name, wage, median))) +
+    geom_point(aes(size = tot_emp), alpha = 0.4, color = "steelblue",
+               position = position_jitter(height = 0.2, width = 0, seed = 1)) +
+    stat_summary(fun = median, geom = "point", orientation = "y",
+                 shape = 124, size = 10, color = "#d95f02") +
+    scale_x_continuous(labels = label_dollar(accuracy = 1)) +
+    scale_size_area(name = "Employment", labels = label_comma(), max_size = 10) +
+    labs(title = "Pay Spread Within Occupation Families",
+         subtitle = paste0("Each dot = one occupation's ", measure_label,
+                           " annual wage (size = workers)\nOrange line = family median",
+                           if (measure == "a_pct90") "; top-coded jobs (e.g., CEOs, surgeons) not shown" else ""),
+         x = "Annual wage (USD)", y = NULL,
+         caption = "Source: U.S. Bureau of Labor Statistics, OEWS") +
+    theme_minimal(base_size = 13)
+}
+
+make_strip(c("11", "15", "29", "35", "41", "51"))
+make_strip(c("11", "15", "29", "35", "41", "51"), measure = "a_pct90")
