@@ -1,10 +1,65 @@
 library(tidyverse); library(scales); library(ggridges); library(usmap); library(ggrepel)
-source("data_cleaning.R")   # loads your cleaned data frames
+source("scripts/data_cleaning.R")   # loads your cleaned data frames
 
 bls_caption <- "Source: U.S. Bureau of Labor Statistics"
 
 ls()                          # what are your data frames called?
 names(qcew_clean)
 unique(qcew_clean$industry)   # exact industry spellings
-names(oews_national)          # or whatever yours is called
+names(oews_nat)          # or whatever yours is called
 names(oews_msa)
+
+# Add state abbreviations + Census regions to QCEW (from the assignment's state_lookup)
+if (!exists("state_lookup")) {
+  state_lookup <- tibble(
+    state_fips = c("01","02","04","05","06","08","09","10","11","12","13","15","16","17","18",
+                   "19","20","21","22","23","24","25","26","27","28","29","30","31","32","33",
+                   "34","35","36","37","38","39","40","41","42","44","45","46","47","48","49",
+                   "50","51","53","54","55","56"),
+    state_abbr = c("AL","AK","AZ","AR","CA","CO","CT","DE","DC","FL","GA","HI","ID","IL","IN",
+                   "IA","KS","KY","LA","ME","MD","MA","MI","MN","MS","MO","MT","NE","NV","NH",
+                   "NJ","NM","NY","NC","ND","OH","OK","OR","PA","RI","SC","SD","TN","TX","UT",
+                   "VT","VA","WA","WV","WI","WY"),
+    region = c("South","West","West","South","West","West","Northeast","South","South","South",
+               "South","West","West","Midwest","Midwest","Midwest","Midwest","South","South",
+               "Northeast","South","Northeast","Midwest","Midwest","South","Midwest","West",
+               "Midwest","West","Northeast","Northeast","West","Northeast","South","Midwest",
+               "Midwest","South","West","Northeast","Northeast","South","Midwest","South",
+               "South","West","Northeast","South","West","South","Midwest","West"))
+}
+
+qcew_clean <- qcew_clean |>
+  select(-any_of(c("state_fips", "state_abbr", "region"))) |>
+  mutate(state_fips = str_sub(area_fips, 1, 2)) |>
+  left_join(state_lookup, by = "state_fips")
+
+#chart 1
+make_ridgeline <- function(ind, states) {
+  qcew_clean |>
+    filter(industry == ind, state_abbr %in% states) |>
+    ggplot(aes(annual_avg_wkly_wage,
+               fct_reorder(state_abbr, annual_avg_wkly_wage, median))) +
+    geom_density_ridges(fill = "steelblue", alpha = 0.7, scale = 0.95,
+                        quantile_lines = TRUE, quantiles = 2) +
+    scale_x_log10(labels = label_dollar(accuracy = 1),
+                  breaks = c(300, 400, 500, 700, 1000, 1500, 2000)) +
+    labs(title = paste("County Weekly Wage Distributions:", ind),
+         subtitle = "Each ridge = one state's counties; line = state median",
+         x = "Average weekly wage (USD, log scale)", y = NULL,
+         caption = paste0(bls_caption, ", QCEW")) +
+    theme_minimal(base_size = 13)
+}
+make_ridgeline("Retail Trade", c("CA", "TX", "NY", "OH", "MI"))
+
+qcew_clean |>
+  filter(industry == "Retail Trade", state_abbr %in% c("CA", "NY", "TX", "MI", "OH")) |>
+  group_by(state_abbr) |>
+  summarise(counties = n(),
+            median = median(annual_avg_wkly_wage),
+            p10 = quantile(annual_avg_wkly_wage, 0.10),
+            p90 = quantile(annual_avg_wkly_wage, 0.90)) |>
+  arrange(desc(median))
+
+qcew_clean |>
+  filter(industry == "Retail Trade", state_abbr %in% c("CA", "NY")) |>
+  slice_max(annual_avg_wkly_wage, n = 5)
